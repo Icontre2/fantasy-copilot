@@ -263,7 +263,7 @@ export async function getPlayerBreakdown(playerId: string): Promise<DesgloseJuga
 const HISTORICO_TTL_MS = 10 * 60_000;
 const historicosEnMemoria = new Map<string, { at: number; puntos: MarketValuePoint[] }>();
 
-export async function getMarketValueHistory(playerId: string): Promise<MarketValuePoint[]> {
+export async function getMarketValueHistory(playerId: string, opciones: { silencioso?: boolean } = {}): Promise<MarketValuePoint[]> {
   const guardado = historicosEnMemoria.get(playerId);
   if (guardado && Date.now() - guardado.at < HISTORICO_TTL_MS) return guardado.puntos;
 
@@ -273,7 +273,8 @@ export async function getMarketValueHistory(playerId: string): Promise<MarketVal
   );
   const mapped = mapMarketValueHistory(history);
   historicosEnMemoria.set(playerId, { at: Date.now(), puntos: mapped });
-  console.info('[laliga/player-history] complete', {
+  // El informe de mercado pide los ~600 de golpe: ahí el registro por jugador es ruido.
+  if (!opciones.silencioso) console.info('[laliga/player-history] complete', {
     playerId,
     points: mapped.length,
     oldest: mapped[0]?.date ?? null,
