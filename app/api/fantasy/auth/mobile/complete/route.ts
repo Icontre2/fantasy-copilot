@@ -1,5 +1,6 @@
 import { errorJson, privateJson, privateJsonWithCookies } from "@/src/server/http/responses";
 import { exchangeAuthorizationCode } from "@/src/server/laliga/auth";
+import { AUTH_CONFIG } from "@/src/server/laliga/config";
 import { getMyProfile } from "@/src/server/laliga/read";
 import { buildSessionCookies, createSession } from "@/src/server/laliga/session";
 import { extraerCallback } from "@/src/server/laliga/callback-url";
@@ -14,6 +15,8 @@ const OAUTH_TTL_MS = 15 * 60 * 1000;
 type OAuthState = {
   verifier: string;
   state: string;
+  /** Adónde devolvió LALIGA: el canje tiene que repetir esa misma dirección. */
+  vuelta?: "web" | "app";
   issuedAt: number;
 };
 
@@ -67,16 +70,18 @@ export async function POST(request: Request) {
   // Se acepta la dirección sola o la frase entera de la consola del navegador.
   const extraida = extraerCallback(body.callbackUrl);
   if (!extraida) {
-    return privateJson({ error: "No encuentro la dirección «authredirect://…» en lo que has pegado. Cópiala entera." }, 400);
+    return privateJson({ error: "No encuentro la dirección de vuelta en lo que has pegado. Copia entera la de la página de Microsoft (empieza por https://jwt.ms y lleva «code=»)." }, 400);
   }
   let callback: URL;
   try {
-    callback = new URL(extraida);
+    callback = new URL(extraida.url);
   } catch {
     return privateJson({ error: "El callback de LALIGA no es una URL válida." }, 400);
   }
 
-  if (callback.protocol !== "authredirect:" || callback.hostname !== "com.lfp.laligafantasy") {
+  const esApp = callback.protocol === "authredirect:" && callback.hostname === "com.lfp.laligafantasy";
+  const esWeb = callback.protocol === "https:" && /^(www\.)?jwt\.ms$/i.test(callback.hostname);
+  if (!esApp && !esWeb) {
     return privateJson({ error: "El callback no pertenece al login oficial de LALIGA Fantasy." }, 400);
   }
 
@@ -87,9 +92,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const vuelta = oauth.vuelta ?? "app";
+  if ((vuelta === "web") !== esWeb) {
+    return clearOAuthCookie(
+      privateJson({ error: "Esa dirección es de otro intento. Pulsa «Abre el login de LALIGA» otra vez y copia la nueva." }, 400),
+    );
+  }
+
   const returnedState = callback.searchParams.get("state");
   if (!returnedState || returnedState !== oauth.state) {
-    return clearOAuthCookie(privateJson({ error: "La respuesta de acceso no coincide con la solicitud." }, 400));
+    return clearOAuthCookie(
+      privateJson({ error: "Esa dirección es de otro intento o de otro navegador. Pulsa «Abre el login de LALIGA» otra vez aquí mismo y copia la nueva." }, 400),
+    );
   }
 
   const providerError = callback.searchParams.get("error_description") ?? callback.searchParams.get("error");
@@ -103,7 +117,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const tokens = await exchangeAuthorizationCode(code, oauth.verifier);
+    const tokens = await exchangeAuthorizationCode(
+      code,
+      oauth.verifier,
+      vuelta === "web" ? AUTH_CONFIG.webRedirectUri : AUTH_CONFIG.redirectUri,
+    );
     // La sesión solo se crea si el token realmente abre el perfil privado.
     const manager = await getMyProfile(tokens.accessToken);
     const sessionId = await createSession(tokens);

@@ -18,7 +18,20 @@ function base64url(input: Buffer | string): string {
   return buffer.toString("base64url");
 }
 
-export async function POST() {
+/**
+ * `{ vuelta: "web" }` (panel de LigaLab): LALIGA devuelve a https://jwt.ms, que
+ * deja el código a la vista para copiarlo. Sin cuerpo (app de iPhone): a
+ * `authredirect://`, como siempre.
+ */
+export async function POST(request: Request) {
+  let vuelta: "web" | "app" = "app";
+  try {
+    const body = (await request.json()) as { vuelta?: unknown };
+    if (body?.vuelta === "web") vuelta = "web";
+  } catch {
+    // sin cuerpo: vuelta de la app
+  }
+  const redirectUri = vuelta === "web" ? AUTH_CONFIG.webRedirectUri : AUTH_CONFIG.redirectUri;
   const verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const state = randomBytes(32).toString("base64url");
@@ -30,7 +43,7 @@ export async function POST() {
     p: AUTH_CONFIG.refreshPolicy,
     client_id: AUTH_CONFIG.clientId,
     response_type: "code",
-    redirect_uri: AUTH_CONFIG.redirectUri,
+    redirect_uri: redirectUri,
     scope: "openid offline_access",
     code_challenge: challenge,
     code_challenge_method: "S256",
@@ -38,7 +51,7 @@ export async function POST() {
     nonce: state,
   }).toString();
 
-  const transient = base64url(JSON.stringify({ verifier, state, issuedAt: Date.now() }));
+  const transient = base64url(JSON.stringify({ verifier, state, vuelta, issuedAt: Date.now() }));
   const response = privateJson({ authorizeUrl: authorizeUrl.toString() });
   response.headers.append(
     "Set-Cookie",

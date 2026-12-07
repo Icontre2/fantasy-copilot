@@ -30,6 +30,12 @@ export const AUTH_CONFIG = {
   refreshPolicy: 'B2C_1A_5ULAIP_PARAMETRIZED_SIGNIN',
   clientId: process.env.LALIGA_FANTASY_CLIENT_ID ?? 'af88bcff-1157-40a0-b579-030728aacf0b',
   redirectUri: 'authredirect://com.lfp.laligafantasy',
+  /**
+   * Vuelta para el navegador: una página pública de Microsoft que LALIGA también
+   * tiene registrada. Al terminar el login se queda con `?code=…` en la barra de
+   * direcciones, que se copia y se pega en LigaLab (vale en móvil y ordenador).
+   */
+  webRedirectUri: 'https://jwt.ms',
 } as const;
 
 /** Timeout por peticion, en milisegundos. */
