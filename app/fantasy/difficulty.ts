@@ -8,6 +8,10 @@ export type { DificultadDeEquipo };
 
 export type DifficultyResponse = {
   week: number;
+  /** La próxima jornada que aún no ha empezado y la hora de su primer partido. */
+  proxima?: { week: number; inicio: string | null };
+  /** Fin aproximado (último partido + 2 h) de la jornada en curso, si ya empezó. */
+  finEnCurso?: string | null;
   byTeam: Record<string, DificultadDeEquipo>;
   /** `false` = la fuente de cuotas no respondió. Distinto de «aún no hay». */
   cuotasDisponibles: boolean;

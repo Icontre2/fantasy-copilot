@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Search } from "lucide-react";
-import { post } from "./api";
+import { getCacheado, post } from "./api";
+import { cambioHastaJornada, cambiosHasta, cortePuntosPorMillon, etiquetasDeMercado, type Etiqueta } from "./consejos";
+import { useInformeMercado } from "./mercado-hooks";
+import type { DashboardResponse } from "./types";
 
-import { millions, percent, shortDate, UNKNOWN } from "./format";
+import { millions, percent, shortDate, signedMillions, UNKNOWN } from "./format";
 import { puntosPorMillon, salidaSobreValor } from "./market-metrics";
 import type { MarketResponse } from "./types";
 import { Empty } from "./ui";
@@ -24,16 +27,36 @@ type SourceFilter = "TODOS" | "MERCADO" | "MANAGER";
  * que tu plantilla (`projection.ts`): media, forma, casa/fuera, cuotas y
  * titularidad. Es una estimación y se marca con ≈ en cada tarjeta.
  */
-type Orden = "CIERRE" | "SALIDA" | "PROY" | "MEDIA" | "PPM";
+type Orden = "CIERRE" | "SALIDA" | "PROY" | "SUBE" | "PPM";
 /** Lesionado, sancionado o fuera de la liga: su previsión es cero y se dice con palabras. */
 const NO_JUEGA = new Set(["injured", "suspended", "out_of_league"]);
 const ORDENES: Array<{ id: Orden; label: string }> = [
   { id: "CIERRE", label: "Cierre" },
   { id: "SALIDA", label: "Precio" },
   { id: "PROY", label: "Proy." },
-  { id: "MEDIA", label: "Media" },
+  { id: "SUBE", label: "Sube" },
   { id: "PPM", label: "Pts/M€" },
 ];
+
+const TONO_ETIQUETA: Record<Etiqueta["id"], string> = {
+  pujar: "border-rose-400/40 text-rose-300",
+  chollo: "border-emerald-400/40 text-emerald-300",
+  esperar: "border-sky-400/40 text-sky-300",
+  maximos: "border-amber-300/40 text-amber-200",
+};
+
+/** Lo que dice el mercado de LALIGA de este jugador: cuánto se movió hoy, cuánto se espera hasta la jornada y sus etiquetas. */
+function Tendencias({ hoy, hasta, jornada, etiquetas }: { hoy: number | null; hasta: number | null; jornada: number | null; etiquetas: Etiqueta[] }) {
+  if (hoy === null && etiquetas.length === 0) return null;
+  const tono = (x: number) => (x > 0 ? "text-emerald-400" : x < 0 ? "text-rose-400" : "text-neutral-500");
+  return <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+    {etiquetas.map((e) => <span key={e.id} className={`rounded-full border px-2 py-0.5 font-bold ${TONO_ETIQUETA[e.id]}`}>{e.texto}</span>)}
+    <span className="ml-auto flex gap-3 tabular-nums">
+      {hoy !== null && <span className="text-neutral-500">Hoy <b className={tono(hoy)}>{signedMillions(hoy)}</b></span>}
+      {hasta !== null && jornada !== null && <span className="text-neutral-500">Hasta J{jornada} <b className={tono(hasta)}>≈ {signedMillions(hasta)}</b></span>}
+    </span>
+  </div>;
+}
 
 /** «2,4 pts/M€», o el guion si no hay valor con el que dividir. */
 function textoPpm(points: number, marketValue: number): string {
@@ -88,6 +111,26 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
   }, []);
   const dificultad = useDificultad();
   const porEquipo = dificultad?.byTeam;
+  const mercado = useInformeMercado();
+  const [miCaja, setMiCaja] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelado = false;
+    getCacheado<DashboardResponse>(`/api/fantasy/leagues/${encodeURIComponent(leagueId)}/dashboard`)
+      .then((r) => { if (!cancelado) setMiCaja(r.me.teamMoney ?? r.me.estimatedCash ?? null); })
+      .catch(() => undefined);
+    return () => { cancelado = true; };
+  }, [leagueId]);
+  const cambiosRestantes = cambiosHasta(dificultad?.proxima?.inicio, new Date(now));
+  const jornadaProxima = dificultad?.proxima?.week ?? null;
+  const cortePpm = useMemo(() => (mercado ? cortePuntosPorMillon(data.market.map((e) => mercado.filas.get(e.player.id))) : null), [mercado, data.market]);
+  const hastaJornada = useMemo(() => new Map(data.market.map((e) => {
+    const f = mercado?.filas.get(e.player.id);
+    return [e.marketId, f ? cambioHastaJornada(f, cambiosRestantes) : null] as const;
+  })), [data.market, mercado, cambiosRestantes]);
+  const proximoCambio = useMemo(() => {
+    const hs = data.market.map((e) => horasParaCierre(e.expiresAt, now)).filter((h): h is number => h !== null && h > 0);
+    return hs.length ? Math.min(...hs) : null;
+  }, [data.market, now]);
   const proyeccion = useMemo(() => new Map(data.market.map((entry) => {
     const player = entry.player as PlayerWithProbability;
     return [entry.marketId, projectPlayerPoints(player, player.teamId ? porEquipo?.[player.teamId] : undefined)?.points ?? null] as const;
@@ -101,7 +144,7 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
   }).sort((a, b) => {
     if (orden === "SALIDA") return a.salePrice - b.salePrice;
     if (orden === "PROY") return (proyeccion.get(b.marketId) ?? -1) - (proyeccion.get(a.marketId) ?? -1);
-    if (orden === "MEDIA") return b.player.averagePoints - a.player.averagePoints;
+    if (orden === "SUBE") return (hastaJornada.get(b.marketId) ?? -Infinity) - (hastaJornada.get(a.marketId) ?? -Infinity);
     if (orden === "PPM") {
       // Sin valor publicado va al final: desconocido no es «el peor».
       const pa = puntosPorMillon(a.player.points, a.player.marketValue) ?? -Infinity;
@@ -116,7 +159,7 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
     if (ha === null) return 1;
     if (hb === null) return -1;
     return ha - hb;
-  }), [data.market, position, query, source, orden, now, proyeccion]);
+  }), [data.market, position, query, source, orden, now, proyeccion, hastaJornada]);
   async function act(entry: MarketResponse["market"][number], action: "create" | "modify" | "cancel") {
     let amount: number | undefined;
     if (action !== "cancel") {
@@ -139,7 +182,11 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
 
   return (
     <div className="ll-stagger space-y-3">
-      <div><p className="text-xs font-semibold uppercase tracking-[.14em] text-neutral-500">En vivo</p><h2 className="text-2xl font-bold tracking-tight text-white">Mercado · {visible.length}</h2></div>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[.14em] text-rose-400">{proximoCambio === null ? "En vivo" : proximoCambio < 1 ? `Cambia en ${Math.max(1, Math.round(proximoCambio * 60))} min` : `Cambia en ${Math.floor(proximoCambio)} h ${Math.round((proximoCambio % 1) * 60)} min`}</p>
+        <h2 className="text-2xl font-bold tracking-tight text-white">Mercado · {visible.length}</h2>
+        {miCaja !== null && <p className="mt-0.5 text-sm text-neutral-400">Puedes gastar <b className="text-white">{millions(miCaja)}</b></p>}
+      </div>
       <label className="flex min-h-12 items-center gap-2 rounded-2xl glass px-4 text-neutral-400"><Search size={18}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar jugador o equipo…" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-neutral-600"/></label>
       <div className="grid grid-cols-5 gap-1.5">{(["TODAS","POR","DEF","MED","DEL"] as PositionFilter[]).map((item) => <button key={item} type="button" onClick={() => setPosition(item)} aria-pressed={position === item} className={`min-h-11 rounded-xl px-1 text-[11px] font-bold ${position === item ? "bg-[#7c3aed] text-white" : "glass text-neutral-400"}`}>{item}</button>)}</div>
       <div className="grid grid-cols-3 gap-2">{([['TODOS','Todos'],['MERCADO','Liga'],['MANAGER','Managers']] as const).map(([id,label]) => <button key={id} type="button" onClick={() => setSource(id)} aria-pressed={source === id} className={`min-h-11 rounded-xl text-xs font-bold ${source === id ? "bg-[#7c3aed]/20 text-[#c4b5fd] ring-1 ring-[#7c3aed]" : "glass text-neutral-500"}`}>{label}</button>)}</div>
@@ -154,6 +201,7 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
       {message && <p className="rounded-2xl glass p-4 text-sm text-neutral-200" role="status">{message}</p>}
       {visible.length === 0 ? <Empty>No hay jugadores que coincidan con estos filtros.</Empty> : visible.map((entry) => <article key={entry.marketId} className="rounded-[26px] glass p-4">
         <button type="button" onClick={() => setSelected(entry.player)} className="flex w-full items-center gap-3 text-left"><PlayerImage player={entry.player} size={58}/><div className="min-w-0 flex-1"><p className="truncate font-bold text-white">{entry.player.name}</p><p className="text-xs text-neutral-500">{entry.player.position} · {entry.player.team} · media {entry.player.averagePoints > 0 ? entry.player.averagePoints.toFixed(1).replace(".", ",") : UNKNOWN} · {pujas(entry.numberOfBids)}</p><p className="text-xs text-neutral-500">{entry.player.points} pts · {textoPpm(entry.player.points, entry.player.marketValue)}</p></div><div className="text-right"><p className="text-[10px] uppercase text-neutral-500">Salida</p><p className="font-bold text-white">{millions(entry.salePrice)}</p><SobreValor salePrice={entry.salePrice} marketValue={entry.player.marketValue}/></div></button>
+        <Tendencias hoy={mercado?.filas.get(entry.player.id)?.hoy ?? null} hasta={hastaJornada.get(entry.marketId) ?? null} jornada={jornadaProxima} etiquetas={mercado ? etiquetasDeMercado(mercado.filas.get(entry.player.id), mercado.manana.get(entry.player.id), cortePpm) : []}/>
         <div className="mt-3 grid grid-cols-4 gap-2 text-center text-xs"><MarketMetric label="Valor" value={millions(entry.player.marketValue)}/><MarketMetric label="Proy." value={NO_JUEGA.has(entry.player.status) ? "No juega" : proyeccion.get(entry.marketId) == null ? UNKNOWN : `≈ ${proyeccion.get(entry.marketId)!.toFixed(1).replace(".", ",")}`} accent/><MarketMetric label="Tu puja" value={entry.myBid ? millions(entry.myBid.amount) : UNKNOWN}/><MarketMetric label="Expira" value={shortDate(entry.expiresAt)}/></div>
         <Cierre horas={horasParaCierre(entry.expiresAt, now)}/>
         <div className="mt-3 flex gap-2">{entry.myBid ? <><button disabled={busy === entry.marketId} type="button" onClick={() => act(entry, "modify")} className="min-h-11 flex-1 rounded-2xl bg-[#7c3aed] px-3 text-sm font-bold text-white">Cambiar puja</button><button disabled={busy === entry.marketId} type="button" onClick={() => act(entry, "cancel")} className="min-h-11 rounded-2xl border border-red-500/30 px-4 text-sm font-semibold text-red-400">Cancelar</button></> : <button disabled={busy === entry.marketId} type="button" onClick={() => act(entry, "create")} className="min-h-12 w-full rounded-2xl bg-[#7c3aed] px-4 text-sm font-black text-white">Pujar ahora</button>}</div>
@@ -162,7 +210,10 @@ export function MarketView({ data, leagueId, onChanged }: { data: MarketResponse
         &laquo;Pujas&raquo; es cuántas hay, no de quién ni de cuánto: LALIGA no publica las pujas
         ajenas. La columna &laquo;Tu puja&raquo; solo muestra la tuya. &laquo;Pts/M€&raquo; son sus
         puntos de la temporada divididos por su valor de hoy, y el porcentaje bajo el precio es
-        cuánto pide de más o de menos respecto a ese valor: dos cuentas nuestras, no consejos.
+        cuánto pide de más o de menos respecto a ese valor. «Pujar hoy»: se prevé que mañana suba
+        (≥ 80 %); «Espera»: que baje. «Chollo»: sube hoy y da más puntos por millón que tres de cada
+        cuatro de los que están a la venta. «Hasta J»: su ritmo de los tres últimos días por los
+        cambios de mercado que quedan hasta la jornada; una estimación, no una promesa.
       </p>
       {selected && <PlayerDetails player={selected} onClose={() => setSelected(null)} />}
     </div>

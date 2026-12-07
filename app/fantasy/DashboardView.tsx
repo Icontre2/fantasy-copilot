@@ -13,6 +13,7 @@ import { TrendChart } from "./TrendChart";
 import { dayMonth, trendColor } from "./trend";
 import { aggregateCurrentSquad, filterPlayerHistory, historyDelta, RANGES, type HistoryRange } from "./squad-history";
 import { ErrorBox } from "./ui";
+import { AgendaCard } from "./AgendaCard";
 
 type ValueHistoryResponse = { teamId: string; from: string; histories: Record<string, MarketValuePoint[]>; failedPlayerIds: string[] };
 type EconomyResponse = { leagueId: string; saldoInicial: number; actividadDesde: string | null; actividadHasta: string | null; operaciones: number; economies: ManagerEconomy[]; dataNotes: string[] };
@@ -85,6 +86,8 @@ export function DashboardView({ data, onNavigate }: { data: DashboardResponse; o
           />
         </div>
       </section>
+
+      <AgendaCard />
 
       <section className="overflow-hidden rounded-[28px] border border-white/[.08] bg-white/[.045] p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
