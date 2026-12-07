@@ -110,13 +110,17 @@ export async function passwordLogin(email: string, password: string): Promise<To
  * Completa el flujo social iniciado en iOS. El `codeVerifier` nunca se entrega
  * al plugin nativo: permanece en una cookie HttpOnly temporal del servidor.
  */
-export async function exchangeAuthorizationCode(code: string, codeVerifier: string): Promise<TokenSet> {
+export async function exchangeAuthorizationCode(
+  code: string,
+  codeVerifier: string,
+  redirectUri: string = AUTH_CONFIG.redirectUri,
+): Promise<TokenSet> {
   return toTokenSet(
     await postToken(AUTH_CONFIG.refreshPolicy, {
       grant_type: 'authorization_code',
       client_id: AUTH_CONFIG.clientId,
       code,
-      redirect_uri: AUTH_CONFIG.redirectUri,
+      redirect_uri: redirectUri,
       code_verifier: codeVerifier,
       scope: 'openid offline_access',
     }),

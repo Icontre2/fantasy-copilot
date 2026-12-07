@@ -150,7 +150,7 @@ export function LoginView({
             </div>
           )}
 
-          <p className="flex gap-2 rounded-2xl bg-emerald-50 p-3 text-[11px] leading-4 text-emerald-700"><ShieldCheck size={16} className="mt-px shrink-0" /><span>LALIGA ha cerrado el acceso con email y contraseña para apps externas. Usa «Continuar con Google» o conecta desde un ordenador. Tu contraseña nunca se guarda.</span></p>
+          <p className="flex gap-2 rounded-2xl bg-emerald-50 p-3 text-[11px] leading-4 text-emerald-700"><ShieldCheck size={16} className="mt-px shrink-0" /><span>LALIGA ha cerrado el acceso con email y contraseña para apps externas. Entra con «Entrar con el login oficial de LALIGA» (móvil u ordenador) o con «Continuar con Google». Tu contraseña nunca se guarda.</span></p>
 
           {sesion?.degradado && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-4 text-amber-800">
