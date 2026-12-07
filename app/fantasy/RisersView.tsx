@@ -1,120 +1,115 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search, TrendingUp } from "lucide-react";
+import { Search, TrendingDown, TrendingUp } from "lucide-react";
 import { millions, percent, signedMillions } from "./format";
+import type { FilaMercado, InformeMercado } from "./mercado-global";
+import { useMiLiga } from "./mercado-hooks";
+import { aJugador, Linea } from "./MercadoLaligaView";
 import { PlayerDetails } from "./PlayerDetails";
 import { PlayerImage } from "./PlayerImage";
-import { conteoPorPosicion, ordenarSubidas, POSICIONES, type FiltroDePosicion, type OrdenDeSubida, type Subida } from "./risers";
-import { trendTone } from "./trend";
-import type { AlertsResponse, Player } from "./types";
-import { DataNotes, Empty } from "./ui";
+import type { Player } from "./types";
+import { Empty, Spinner } from "./ui";
 
 /**
- * Quién sube más de valor al día — en euros y en porcentaje.
+ * Quién sube y quién baja HOY entre los jugadores de tu liga — de los rivales y,
+ * si quieres, también los tuyos.
  *
- * Se alimenta de la MISMA respuesta que Alertas: la tendencia diaria ya está
- * calculada ahí, así que esta pantalla no cuesta ni una petición más. Lo que sí
- * hereda es su cobertura, y por eso lo dice en pantalla en vez de dejar creer
- * que el ranking cubre la liga entera. Ver `risers.ts`.
+ * Antes salía de Alertas, que solo descarga el histórico de los jugadores cerca
+ * de su cláusula: faltaban muchísimos. Ahora sale del informe de mercado de
+ * LALIGA (`mercado-global.ts`), que tiene a TODOS, cruzado con las plantillas
+ * de tu liga.
  */
+type Orden = "EUROS" | "PORCENTAJE";
+type Posicion = "TODAS" | FilaMercado["position"];
 
-const ETIQUETA_DE_POSICION: Record<FiltroDePosicion, string> = {
-  TODAS: "Todas", POR: "Porteros", DEF: "Defensas", MED: "Medios", DEL: "Delanteros",
-};
-const ORDENES: Array<{ id: OrdenDeSubida; label: string; ayuda: string }> = [
-  { id: "EUROS", label: "€ / día", ayuda: "Quién mueve más dinero al día." },
-  { id: "PORCENTAJE", label: "% / día", ayuda: "Quién se revaloriza más deprisa, cueste lo que cueste." },
-];
-
-export function RisersView({ data }: { data: AlertsResponse }) {
-  const [orden, setOrden] = useState<OrdenDeSubida>("EUROS");
-  const [posicion, setPosicion] = useState<FiltroDePosicion>("TODAS");
+export function RisersView({ data, leagueId }: { data: InformeMercado; leagueId: string }) {
+  const { duenos, cargado } = useMiLiga(leagueId);
+  const [orden, setOrden] = useState<Orden>("EUROS");
+  const [lado, setLado] = useState<"sube" | "baja">("sube");
+  const [posicion, setPosicion] = useState<Posicion>("TODAS");
+  const [incluirMios, setIncluirMios] = useState(false);
+  const [rival, setRival] = useState<string>("TODOS");
   const [query, setQuery] = useState("");
-  const [incluirBajadas, setIncluirBajadas] = useState(false);
   const [selected, setSelected] = useState<Player | null>(null);
 
-  const porPosicion = useMemo(() => conteoPorPosicion(data.alerts), [data.alerts]);
-  const { filas, sinTendencia } = useMemo(
-    () => ordenarSubidas({ alerts: data.alerts, orden, posicion, busqueda: query, incluirBajadas }),
-    [data.alerts, orden, posicion, query, incluirBajadas],
-  );
-  const ayuda = ORDENES.find((o) => o.id === orden)?.ayuda ?? "";
+  const rivales = useMemo(() => [...new Set([...duenos.values()].filter((d) => !d.mio).map((d) => d.nombre))].sort((a, b) => a.localeCompare(b, "es")), [duenos]);
+
+  const filas = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase("es");
+    const valor = (f: FilaMercado) => (orden === "EUROS" ? f.hoy : f.hoyPct);
+    return data.filas
+      .filter((f) => {
+        const d = duenos.get(f.id);
+        if (!d || (d.mio && !incluirMios)) return false;
+        if (rival !== "TODOS" && d.nombre !== rival) return false;
+        if (posicion !== "TODAS" && f.position !== posicion) return false;
+        if (q && !`${f.name} ${f.team} ${d.nombre}`.toLocaleLowerCase("es").includes(q)) return false;
+        return lado === "sube" ? f.hoy > 0 : f.hoy < 0;
+      })
+      .sort((a, b) => (lado === "sube" ? valor(b) - valor(a) : valor(a) - valor(b)));
+  }, [data.filas, duenos, incluirMios, rival, posicion, query, lado, orden]);
+
+  const total = useMemo(() => {
+    let suben = 0, bajan = 0;
+    for (const f of data.filas) { const d = duenos.get(f.id); if (!d || d.mio) continue; if (f.hoy > 0) suben += 1; if (f.hoy < 0) bajan += 1; }
+    return { suben, bajan };
+  }, [data.filas, duenos]);
+
+  if (!cargado) return <Spinner label="Cruzando con las plantillas de tu liga…" />;
+  if (duenos.size === 0) return <Empty>No se pudieron leer las plantillas de tu liga. Vuelve a intentarlo en un momento.</Empty>;
 
   return <div className="space-y-4">
-    <section className="glass-strong overflow-hidden rounded-[28px] p-5 text-white">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#a78bfa]">Quién se está revalorizando</p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight">Subidas</h2>
-          <p className="mt-2 text-sm leading-5 text-white/55">Variación media diaria del valor, en euros y en porcentaje.</p>
-        </div>
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-[#7c3aed] text-white"><TrendingUp size={22}/></span>
+    <section className="glass-strong rounded-[28px] p-5 text-white">
+      <p className="text-xs font-semibold uppercase tracking-[.14em] text-[#a78bfa]">Tu liga · cambio del {new Date(`${data.fecha}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "long" })}</p>
+      <h2 className="mt-1 text-2xl font-bold tracking-tight">Subidas de los rivales</h2>
+      <p className="mt-1 text-xs text-neutral-400">Todos los jugadores de las plantillas de tu liga, no solo los vigilados.</p>
+      <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+        <div className="rounded-2xl bg-white/[.05] py-2"><p className="text-xl font-black tabular-nums text-emerald-400">{total.suben}</p><p className="text-[10px] text-neutral-500">suben hoy</p></div>
+        <div className="rounded-2xl bg-white/[.05] py-2"><p className="text-xl font-black tabular-nums text-rose-400">{total.bajan}</p><p className="text-[10px] text-neutral-500">bajan hoy</p></div>
       </div>
     </section>
 
-    <div className="flex gap-2" aria-label="Ordenar subidas">{ORDENES.map((option) =>
-      <button key={option.id} type="button" onClick={() => setOrden(option.id)} aria-pressed={orden === option.id} className={`min-h-11 grow rounded-2xl px-3 text-sm font-bold ${orden === option.id ? "bg-[#7c3aed] text-white" : "glass text-neutral-500"}`}>{option.label}</button>)}
+    <label className="flex min-h-11 items-center gap-2 rounded-2xl glass px-4 text-neutral-500"><Search size={17}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar jugador, equipo o manager…" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-neutral-600"/></label>
+
+    <div className="grid grid-cols-2 gap-1 rounded-2xl glass p-1">
+      <button type="button" onClick={() => setLado("sube")} aria-pressed={lado === "sube"} className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-sm font-bold ${lado === "sube" ? "bg-emerald-500/15 text-emerald-300" : "text-neutral-500"}`}><TrendingUp size={16}/>Suben</button>
+      <button type="button" onClick={() => setLado("baja")} aria-pressed={lado === "baja"} className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl text-sm font-bold ${lado === "baja" ? "bg-rose-500/15 text-rose-300" : "text-neutral-500"}`}><TrendingDown size={16}/>Bajan</button>
     </div>
-    <p className="px-1 text-[11px] leading-4 text-neutral-500">{ayuda}</p>
 
-    <label className="flex min-h-12 items-center gap-2 rounded-2xl glass px-4 text-neutral-500"><Search size={18}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar jugador, equipo o manager…" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-neutral-600"/></label>
+    <div className="flex flex-wrap gap-2">
+      {(["TODAS", "POR", "DEF", "MED", "DEL"] as Posicion[]).map((p) => <button key={p} type="button" onClick={() => setPosicion(p)} aria-pressed={posicion === p} className={`min-h-9 grow rounded-xl px-2 text-xs font-bold ${posicion === p ? "bg-white/15 text-white" : "glass text-neutral-500"}`}>{p === "TODAS" ? "Todas" : p}</button>)}
+      {(["EUROS", "PORCENTAJE"] as Orden[]).map((o) => <button key={o} type="button" onClick={() => setOrden(o)} aria-pressed={orden === o} className={`min-h-9 grow rounded-xl px-2 text-xs font-bold ${orden === o ? "bg-[#7c3aed] text-white" : "glass text-neutral-500"}`}>{o === "EUROS" ? "€ / día" : "% / día"}</button>)}
+    </div>
 
-    <div className="flex flex-wrap gap-2" aria-label="Filtrar por posición">{POSICIONES.map((option) => {
-      const vacia = porPosicion[option] === 0;
-      return <button key={option} type="button" disabled={vacia} onClick={() => setPosicion(option)} aria-pressed={posicion === option} className={`min-h-11 grow rounded-2xl px-3 text-sm font-bold disabled:opacity-40 ${posicion === option ? "bg-[#7c3aed] text-white" : "glass text-neutral-500"}`}>{ETIQUETA_DE_POSICION[option]}{option !== "TODAS" && !vacia ? <span className="ml-1.5 text-[11px] font-semibold opacity-60 tabular-nums">{porPosicion[option]}</span> : null}</button>;
-    })}</div>
+    <div className="flex gap-2">
+      <select value={rival} onChange={(e) => setRival(e.target.value)} className="min-h-10 flex-1 rounded-xl border border-white/8 bg-[#121214] px-3 text-sm font-semibold text-white outline-none">
+        <option value="TODOS">Todos los rivales</option>
+        {rivales.map((r) => <option key={r} value={r}>{r}</option>)}
+      </select>
+      <button type="button" onClick={() => setIncluirMios((v) => !v)} aria-pressed={incluirMios} className={`min-h-10 rounded-xl px-3 text-xs font-bold ${incluirMios ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "glass text-neutral-500"}`}>Incluir los míos</button>
+    </div>
 
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-2xl glass px-4 text-sm text-neutral-300">
-      <span>Incluir a los que bajan</span>
-      <input type="checkbox" checked={incluirBajadas} onChange={(event) => setIncluirBajadas(event.target.checked)} className="h-5 w-5 accent-[#7c3aed]"/>
-    </label>
-
-    {filas.length === 0
-      ? <Empty>Ningún jugador vigilado sube de valor con este criterio.</Empty>
-      : <div className="ll-stagger space-y-3">{filas.map((fila, indice) => <RiserCard key={`${fila.alert.owner.teamId}-${fila.alert.player.id}`} fila={fila} puesto={indice + 1} orden={orden} onSelect={setSelected}/>)}</div>}
-
-    {/*
-      El aviso de cobertura no es letra pequeña: sin él, un ranking que solo mira
-      a los jugadores cercanos a su cláusula se lee como si fuera la liga entera.
-    */}
-    <p className="rounded-2xl glass px-4 py-3 text-xs leading-5 text-neutral-500">
-      Esta lista cubre a los jugadores que Alertas ya vigila —los que están cerca de su cláusula—, no a toda la liga.
-      Un jugador lejos de su cláusula pero subiendo mucho no aparece aquí.
-      {sinTendencia > 0 ? ` ${sinTendencia} sin histórico suficiente para calcular tendencia.` : ""}
-      {data.skippedForBudget > 0 ? ` ${data.skippedForBudget} fuera del límite de consultas.` : ""}
-    </p>
-    <DataNotes notes={data.dataNotes}/>
+    {filas.length === 0 ? <Empty>Ningún jugador con este criterio.</Empty> :
+      <ol className="ll-stagger divide-y divide-white/[.06] overflow-hidden rounded-[24px] border border-white/8 bg-white/[.03]">
+        {filas.map((f, i) => {
+          const d = duenos.get(f.id)!;
+          return <li key={f.id}><button type="button" onClick={() => setSelected(aJugador(f))} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left">
+            <span className="w-5 shrink-0 text-center text-xs font-bold tabular-nums text-neutral-600">{i + 1}</span>
+            <PlayerImage player={aJugador(f)} size={38}/>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-bold text-white">{f.name}</span>
+              <span className="flex items-center gap-1.5 truncate text-[11px] text-neutral-500">{f.position} · {f.team}<span className={`rounded-full px-1.5 py-px text-[10px] font-bold ${d.mio ? "bg-[#7c3aed]/25 text-[#c4b5fd]" : "bg-white/8 text-neutral-300"}`}>{d.nombre}</span></span>
+            </span>
+            <Linea valores={f.linea}/>
+            <span className="flex flex-col items-end text-right text-[11px] leading-4 tabular-nums">
+              <b className={`text-sm ${f.hoy > 0 ? "text-emerald-400" : "text-rose-400"}`}>{orden === "EUROS" ? signedMillions(f.hoy) : percent(f.hoyPct, 2)}</b>
+              <span className="text-neutral-500">{orden === "EUROS" ? percent(f.hoyPct, 1) : signedMillions(f.hoy)} · {millions(f.valor)}</span>
+            </span>
+          </button></li>;
+        })}
+      </ol>}
+    <p className="px-1 text-[11px] leading-4 text-neutral-500">Lo ganado o perdido en el último cambio de mercado de LALIGA, de cada jugador con dueño en tu liga. {filas.length} en la lista.</p>
     {selected ? <PlayerDetails player={selected} onClose={() => setSelected(null)}/> : null}
-  </div>;
-}
-
-function RiserCard({ fila, puesto, orden, onSelect }: { fila: Subida; puesto: number; orden: OrdenDeSubida; onSelect: (player: Player) => void }) {
-  const { alert, euros, ratio } = fila;
-  // El criterio activo manda: se resalta el que ordena, y el otro acompaña.
-  const principal = orden === "EUROS" ? signedMillions(euros) : percent(ratio, 2);
-  const secundario = orden === "EUROS" ? `${percent(ratio, 2)} al día` : `${signedMillions(euros)} al día`;
-
-  return <article className="rounded-[26px] border border-white/8 bg-[#0d0d10] p-4 shadow-[0_12px_36px_rgba(0,0,0,.22)]">
-    <button type="button" onClick={() => onSelect(alert.player)} className="flex w-full items-center gap-3 text-left">
-      <span className="w-6 shrink-0 text-center text-sm font-bold tabular-nums text-neutral-600">{puesto}</span>
-      <PlayerImage player={alert.player} size={52}/>
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-bold text-white">{alert.player.name}</p>
-        <p className="truncate text-xs text-neutral-500">{alert.player.position} · {alert.player.team} · {alert.owner.managerName}</p>
-      </div>
-      <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums ${trendTone(euros)}`}>{principal}</span>
-    </button>
-    <div className="mt-3 grid grid-cols-2 gap-2">
-      <Metric label="Valor" value={millions(alert.official.marketValue)}/>
-      <Metric label="Ritmo" value={secundario}/>
-    </div>
-  </article>;
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-2xl bg-white/[.04] px-3 py-2">
-    <p className="text-[11px] uppercase tracking-[.12em] text-neutral-500">{label}</p>
-    <p className="mt-0.5 text-sm font-bold tabular-nums text-white">{value}</p>
   </div>;
 }

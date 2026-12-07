@@ -14,7 +14,7 @@ const ITEMS: Array<{ id: Section; label: string; description: string; icon: Reac
   { id: "seguimiento", label: "Seguimiento", description: "Los jugadores que sigues", icon: <Star size={19}/> },
   { id: "clasificacion", label: "Clasificación", description: "Tabla de LaLiga", icon: <ListOrdered size={19}/> },
   { id: "economia", label: "Economía", description: "Caja, ingresos y movimientos", icon: <WalletCards size={19}/> },
-  { id: "subidas", label: "Subidas", description: "Quién sube más al día, en € y en %", icon: <TrendingUp size={19}/> },
+  { id: "subidas", label: "Subidas", description: "Quién sube y baja hoy en tu liga, rival a rival", icon: <TrendingUp size={19}/> },
   { id: "onces", label: "Onces probables", description: "Fotos y porcentajes", icon: <Users size={19}/> },
   { id: "jornadas", label: "Jornadas", description: "Horarios y resultados", icon: <CalendarDays size={19}/> },
   { id: "comparar", label: "Comparar", description: "Jugador contra jugador", icon: <Scale size={19}/> },

@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Gem, Search, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
-import { getCacheado } from "./api";
 import { millions, percent, signedMillions } from "./format";
 import type { FilaMercado, InformeMercado, Prevision } from "./mercado-global";
+import { useMiLiga, type Dueno } from "./mercado-hooks";
 import { PlayerDetails } from "./PlayerDetails";
 import { PlayerImage } from "./PlayerImage";
-import type { DashboardResponse, MarketResponse, Player, TeamsResponse } from "./types";
+import type { Player } from "./types";
 import { Empty } from "./ui";
 
 /**
@@ -30,41 +30,14 @@ type Posicion = "TODAS" | FilaMercado["position"];
 const POSICIONES: Posicion[] = ["TODAS", "POR", "DEF", "MED", "DEL"];
 const TOP = 25;
 
-type Dueno = { nombre: string; mio: boolean };
+
 
 const fecha = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "long" });
 const fechaCorta = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 const tono = (x: number) => (x > 0 ? "text-emerald-400" : x < 0 ? "text-rose-400" : "text-neutral-500");
 
-function aJugador(f: FilaMercado): Player {
+export function aJugador(f: FilaMercado): Player {
   return { id: f.id, name: f.name, team: f.team, teamId: f.teamId, position: f.position, marketValue: f.valor, points: f.points, averagePoints: f.averagePoints, status: f.status as Player["status"], image: f.image };
-}
-
-/** Quién tiene a cada jugador en tu liga y quién sale hoy en tu mercado. Si falla, la pantalla sigue sin ello. */
-function useMiLiga(leagueId: string) {
-  const [duenos, setDuenos] = useState<Map<string, Dueno>>(new Map());
-  const [enMercado, setEnMercado] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    let cancelado = false;
-    const id = encodeURIComponent(leagueId);
-    Promise.all([
-      getCacheado<TeamsResponse>(`/api/fantasy/leagues/${id}/teams`),
-      getCacheado<DashboardResponse>(`/api/fantasy/leagues/${id}/dashboard`).catch(() => null),
-    ]).then(([teams, dash]) => {
-      if (cancelado) return;
-      const mapa = new Map<string, Dueno>();
-      for (const t of Array.isArray(teams.teams) ? teams.teams : []) {
-        const mio = dash?.me?.manager.id === t.manager.id;
-        for (const p of t.players) mapa.set(p.id, { nombre: mio ? "Tuyo" : t.manager.name, mio });
-      }
-      setDuenos(mapa);
-    }).catch(() => undefined);
-    getCacheado<MarketResponse>(`/api/fantasy/leagues/${id}/market`)
-      .then((m) => { if (!cancelado) setEnMercado(new Set((m.market ?? []).map((e) => e.player.id))); })
-      .catch(() => undefined);
-    return () => { cancelado = true; };
-  }, [leagueId]);
-  return { duenos, enMercado };
 }
 
 export function MercadoLaligaView({ data, leagueId }: { data: InformeMercado; leagueId: string }) {
@@ -189,7 +162,7 @@ function Fila({ f, puesto, duenos, enMercado, onSelect, children }: PropsFila & 
   </li>;
 }
 
-function Linea({ valores }: { valores: number[] }) {
+export function Linea({ valores }: { valores: number[] }) {
   if (valores.length < 2) return null;
   const min = Math.min(...valores);
   const max = Math.max(...valores);

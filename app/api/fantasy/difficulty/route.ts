@@ -38,7 +38,21 @@ export async function GET(request: Request) {
         ) ?? null,
     }));
 
+    // Cuándo empieza la PRÓXIMA jornada (la que aún no ha empezado): para la
+    // agenda, el cierre de cláusulas y «cuánto sube hasta la jornada».
+    const horas = matches.map((m) => Date.parse(m.kickoff)).filter((t) => !Number.isNaN(t));
+    const empezada = horas.length > 0 && Math.min(...horas) <= Date.now();
+    let proxima: { week: number; inicio: string | null } = { week: actual.weekNumber, inicio: horas.length ? new Date(Math.min(...horas)).toISOString() : null };
+    if (empezada && actual.weekNumber < 38) {
+      const siguientes = await getCalendar(actual.weekNumber + 1).catch(() => []);
+      const h = siguientes.map((m) => Date.parse(m.kickoff)).filter((t) => !Number.isNaN(t));
+      proxima = { week: actual.weekNumber + 1, inicio: h.length ? new Date(Math.min(...h)).toISOString() : null };
+    }
+    const finEnCurso = empezada && horas.length ? new Date(Math.max(...horas) + 2 * 3_600_000).toISOString() : null;
+
     return privateJson({
+      proxima,
+      finEnCurso,
       week: actual.weekNumber,
       byTeam: dificultadPorEquipo(conCuotas),
       /** `false` = la fuente no respondio. Distinto de "aun no hay cuotas". */

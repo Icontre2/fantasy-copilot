@@ -7,6 +7,7 @@ import { Pitch } from "./Pitch";
 import { PrediccionResumen, usePrediccion } from "./PrediccionCard";
 import { PlayerDetails } from "./PlayerDetails";
 import { Precision } from "./Precision";
+import { VentasCard } from "./VentasCard";
 import { jornadasDisponibles, puntosDelOnce } from "./jornadas";
 import { UNKNOWN } from "./format";
 
@@ -39,9 +40,11 @@ export function MySquadView({ data }: { data: DashboardResponse }) {
   const elegida = jornada !== null && jornadas.includes(jornada) ? jornada : null;
   const entran = useMemo(() => new Set(prediccion.cambios.map((c) => c.entra.player.id)), [prediccion.cambios]);
   const optimo = prediccion.optimo;
+  const enOnce = useMemo(() => new Set((optimo?.titulares ?? []).map((j) => j.player.id)), [optimo]);
 
   return (
     <div className="space-y-4">
+      <VentasCard players={data.me.players} enOnce={enOnce} onSelect={setSelected} />
       <PrediccionResumen prediccion={prediccion} />
 
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/[.05] p-1" role="tablist" aria-label="Qué ver en el campo">
