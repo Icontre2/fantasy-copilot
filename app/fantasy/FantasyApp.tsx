@@ -12,6 +12,8 @@ import { BajasView, type BajasResponse } from "./BajasView";
 import { EstadisticasView } from "./EstadisticasView";
 import { ClasificacionView, type ClasificacionResponse } from "./ClasificacionView";
 import { SeguimientoView } from "./SeguimientoView";
+import { MercadoLaligaView } from "./MercadoLaligaView";
+import type { InformeMercado } from "./mercado-global";
 import { EconomyView } from "./EconomyView";
 import { ExportView } from "./ExportView";
 import { CalendarView } from "./CalendarView";
@@ -123,7 +125,7 @@ export default function FantasyApp() {
   );
 }
 
-const SECCIONES_VALIDAS: readonly Section[] = ["inicio", "plantilla", "liga", "alertas", "defensa", "ataque", "bajas", "estadisticas", "clasificacion", "seguimiento", "subidas", "economia", "mercado", "onces", "comparar", "exportar", "jornadas", "mas"];
+const SECCIONES_VALIDAS: readonly Section[] = ["inicio", "plantilla", "liga", "alertas", "defensa", "ataque", "bajas", "estadisticas", "clasificacion", "seguimiento", "valores", "subidas", "economia", "mercado", "onces", "comparar", "exportar", "jornadas", "mas"];
 
 function leerDestino(): { league: string | null; section: Section | null } {
   if (typeof window === "undefined") return { league: null, section: null };
@@ -165,8 +167,8 @@ function SectionContent({ section, leagueId, onNavigate, social }: { section: Se
 }
 
 type DataSection = Exclude<Section, "exportar" | "mas" | "jornadas">;
-const ENDPOINT: Record<DataSection, (leagueId: string) => string> = { inicio: (id) => `/api/fantasy/leagues/${id}/dashboard`, plantilla: (id) => `/api/fantasy/leagues/${id}/dashboard`, liga: (id) => `/api/fantasy/leagues/${id}/teams`, alertas: (id) => `/api/fantasy/leagues/${id}/alerts`, economia: (id) => `/api/fantasy/leagues/${id}/economy`, mercado: (id) => `/api/fantasy/leagues/${id}/market`, subidas: (id) => `/api/fantasy/leagues/${id}/alerts`, defensa: (id) => `/api/fantasy/leagues/${id}/dashboard`, ataque: (id) => `/api/fantasy/leagues/${id}/teams`, bajas: (id) => `/api/fantasy/leagues/${id}/bajas`, estadisticas: () => `/api/fantasy/players`, clasificacion: () => `/api/fantasy/clasificacion`, seguimiento: () => `/api/fantasy/players`, comparar: (id) => `/api/fantasy/leagues/${id}/teams`, onces: () => `/api/fantasy/lineups`, };
-const LOADING_LABEL: Record<DataSection, string> = { inicio: "Preparando tu resumen…", plantilla: "Montando tu once probable…", liga: "Cargando plantillas de la liga…", alertas: "Calculando alertas de cláusula…", subidas: "Midiendo quién sube más…", defensa: "Revisando las cláusulas de tu plantilla…", ataque: "Buscando cláusulas a tu alcance…", bajas: "Revisando lesionados y sancionados…", estadisticas: "Cargando todos los jugadores…", clasificacion: "Calculando la clasificación…", seguimiento: "Cargando tus jugadores…", economia: "Reconstruyendo la contabilidad…", mercado: "Cargando el mercado…", comparar: "Cargando jugadores…", onces: "Consultando onces probables…", };
+const ENDPOINT: Record<DataSection, (leagueId: string) => string> = { inicio: (id) => `/api/fantasy/leagues/${id}/dashboard`, plantilla: (id) => `/api/fantasy/leagues/${id}/dashboard`, liga: (id) => `/api/fantasy/leagues/${id}/teams`, alertas: (id) => `/api/fantasy/leagues/${id}/alerts`, economia: (id) => `/api/fantasy/leagues/${id}/economy`, mercado: (id) => `/api/fantasy/leagues/${id}/market`, subidas: (id) => `/api/fantasy/leagues/${id}/alerts`, defensa: (id) => `/api/fantasy/leagues/${id}/dashboard`, ataque: (id) => `/api/fantasy/leagues/${id}/teams`, bajas: (id) => `/api/fantasy/leagues/${id}/bajas`, estadisticas: () => `/api/fantasy/players`, clasificacion: () => `/api/fantasy/clasificacion`, seguimiento: () => `/api/fantasy/players`, valores: () => `/api/fantasy/mercado-laliga`, comparar: (id) => `/api/fantasy/leagues/${id}/teams`, onces: () => `/api/fantasy/lineups`, };
+const LOADING_LABEL: Record<DataSection, string> = { inicio: "Preparando tu resumen…", plantilla: "Montando tu once probable…", liga: "Cargando plantillas de la liga…", alertas: "Calculando alertas de cláusula…", subidas: "Midiendo quién sube más…", defensa: "Revisando las cláusulas de tu plantilla…", ataque: "Buscando cláusulas a tu alcance…", bajas: "Revisando lesionados y sancionados…", estadisticas: "Cargando todos los jugadores…", clasificacion: "Calculando la clasificación…", seguimiento: "Cargando tus jugadores…", valores: "Leyendo el mercado de LALIGA (la primera vez del día tarda unos segundos)…", economia: "Reconstruyendo la contabilidad…", mercado: "Cargando el mercado…", comparar: "Cargando jugadores…", onces: "Consultando onces probables…", };
 
 function SectionData({ section, leagueId, onSynced, onNavigate }: { section: DataSection; leagueId: string; onSynced: () => void; onNavigate: (section: Section) => void }) {
   const [data, setData] = useState<unknown>(null);
@@ -188,6 +190,7 @@ function SectionData({ section, leagueId, onSynced, onNavigate }: { section: Dat
     case "estadisticas": return <EstadisticasView data={data as { players: Player[] }} />;
     case "clasificacion": return <ClasificacionView data={data as ClasificacionResponse} />;
     case "seguimiento": return <SeguimientoView data={data as { players: Player[] }} />;
+    case "valores": return <MercadoLaligaView data={data as InformeMercado} leagueId={leagueId} />;
     case "economia": return <EconomyView data={data as EconomyResponse} leagueId={leagueId} />;
     case "mercado": return <MarketView data={data as MarketResponse} leagueId={leagueId} onChanged={onSynced} />;
     case "comparar": return <CompareView data={data as TeamsResponse} />;

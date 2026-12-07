@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { BarChart3, CalendarDays, Crosshair, Download, HeartPulse, ListOrdered, Star, LogOut, Scale, ShieldAlert, TableProperties, TrendingUp, Users, WalletCards } from "lucide-react";
+import { Activity, BarChart3, CalendarDays, Crosshair, Download, HeartPulse, ListOrdered, Star, LogOut, Scale, ShieldAlert, TableProperties, TrendingUp, Users, WalletCards } from "lucide-react";
 import { post } from "./api";
 import type { Section } from "./types";
 
 const ITEMS: Array<{ id: Section; label: string; description: string; icon: React.ReactNode }> = [
+  { id: "valores", label: "Mercado LALIGA", description: "Quién sube y baja hoy, mañana, rachas y chollos", icon: <Activity size={19}/> },
   { id: "defensa", label: "Defensa", description: "Quién puede pagar tus cláusulas hoy", icon: <ShieldAlert size={19}/> },
   { id: "ataque", label: "Ataque", description: "Cláusulas rivales que puedes pagar ya", icon: <Crosshair size={19}/> },
   { id: "bajas", label: "Bajas", description: "Lesionados, sancionados y apercibidos", icon: <HeartPulse size={19}/> },
