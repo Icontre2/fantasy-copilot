@@ -19,8 +19,8 @@ import { ErrorBox } from "./ui";
  * Todo en la MISMA app/navegador y en menos de 15 minutos: el código secreto del
  * intento va en una cookie de aquí. El código de LALIGA caduca en minutos.
  */
-export function ConectarLaliga({ onLogin }: { onLogin: (manager: Manager) => void }) {
-  const [abierto, setAbierto] = useState(false);
+export function ConectarLaliga({ onLogin, abiertoAlEmpezar = false }: { onLogin: (manager: Manager) => void; abiertoAlEmpezar?: boolean }) {
+  const [abierto, setAbierto] = useState(abiertoAlEmpezar);
   const [pegado, setPegado] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,17 +40,34 @@ export function ConectarLaliga({ onLogin }: { onLogin: (manager: Manager) => voi
     }
   }
 
-  async function conectar() {
+  async function conectar(texto: string = pegado) {
+    if (!texto.trim()) return;
     setBusy(true);
     setError(null);
     try {
-      const { manager } = await post<{ manager: Manager }>("/api/fantasy/auth/mobile/complete", { callbackUrl: pegado });
+      const { manager } = await post<{ manager: Manager }>("/api/fantasy/auth/mobile/complete", { callbackUrl: texto });
       setPegado("");
       onLogin(manager);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "No se pudo conectar con LALIGA.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Lee el portapapeles y conecta en un solo toque (el navegador pide permiso para pegar). */
+  async function pegarYConectar() {
+    setError(null);
+    try {
+      const texto = await navigator.clipboard.readText();
+      if (!texto.trim()) {
+        setError("El portapapeles está vacío. Copia primero la dirección de la página de Microsoft.");
+        return;
+      }
+      setPegado(texto);
+      await conectar(texto);
+    } catch {
+      setError("No he podido leer el portapapeles. Mantén pulsado el cuadro de abajo, toca «Pegar» y luego «Conectar».");
     }
   }
 
@@ -80,14 +97,24 @@ export function ConectarLaliga({ onLogin }: { onLogin: (manager: Manager) => voi
           y entra como siempre (email, Google, Apple…).
         </li>
         <li>
-          Acabarás en una página de Microsoft (<strong>jwt.ms</strong>). Es lo esperado: no toques nada en ella y copia la
-          dirección entera de la barra (en el iPhone, mantén pulsada la barra → Copiar).
+          Acabarás en una página de Microsoft (<strong>jwt.ms</strong>), a veces en blanco o con un error: es lo esperado, lo que
+          importa es su dirección. Cópiala entera: en el iPhone, botón Compartir → Copiar (o mantén pulsada la barra → Copiar). Si
+          LALIGA ya te recuerda, ni te pedirá la contraseña.
         </li>
-        <li>Vuelve aquí, pégala abajo y pulsa «Conectar».</li>
+        <li>Vuelve aquí y pulsa «Pegar y conectar».</li>
       </ol>
+      <button type="button" onClick={pegarYConectar} disabled={busy} className="w-full rounded-xl bg-[#17121f] px-4 py-3 text-sm font-black text-white disabled:opacity-50">
+        {busy ? "Conectando con LALIGA…" : "Pegar y conectar"}
+      </button>
+      <p className="text-center text-[11px] text-[#6f6978]">o pégala a mano aquí:</p>
       <textarea
         value={pegado}
         onChange={(event) => setPegado(event.target.value)}
+        onPaste={(event) => {
+          // Al pegar la dirección entera, se conecta sin tener que buscar el botón.
+          const texto = event.clipboardData.getData("text");
+          if (/code=/.test(texto)) { event.preventDefault(); setPegado(texto); void conectar(texto); }
+        }}
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
@@ -95,7 +122,7 @@ export function ConectarLaliga({ onLogin }: { onLogin: (manager: Manager) => voi
         className="min-h-24 w-full resize-y rounded-xl border border-black/10 bg-white p-3 font-mono text-[11px] outline-none"
       />
       {error && <ErrorBox message={error} />}
-      <button type="button" onClick={conectar} disabled={busy || !pegado.trim()} className="w-full rounded-xl bg-[#7c3aed] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
+      <button type="button" onClick={() => conectar()} disabled={busy || !pegado.trim()} className="w-full rounded-xl bg-[#7c3aed] px-4 py-3 text-sm font-bold text-white disabled:opacity-50">
         {busy ? "Conectando con LALIGA…" : "Conectar"}
       </button>
     </div>

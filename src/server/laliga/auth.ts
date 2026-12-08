@@ -78,6 +78,12 @@ async function postToken(policy: string, body: Record<string, string>): Promise<
     throw new LaligaError('unauthorized', LOGIN_RETIRADO, 'auth', 401, 'POLITICA_RETIRADA');
   }
 
+  // Un fallo del propio login de LALIGA (5xx) no dice nada de tus tokens: es
+  // pasajero y NO debe tratarse como «sesión caducada».
+  if (response.status >= 500) {
+    throw new LaligaError('upstream', 'El login de LALIGA no responde ahora mismo.', 'auth', 502, `HTTP_${response.status}`);
+  }
+
   if (!response.ok || payload.error) {
     const detail = payload.error_description?.split('\n')[0] ?? payload.error ?? `HTTP ${response.status}`;
     /*
