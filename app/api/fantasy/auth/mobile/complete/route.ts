@@ -69,6 +69,15 @@ export async function POST(request: Request) {
 
   // Se acepta la dirección sola o la frase entera de la consola del navegador.
   const extraida = extraerCallback(body.callbackUrl);
+  // Diagnóstico sin datos sensibles: qué forma tiene lo pegado, nunca el código.
+  console.info("[auth/mobile/complete] pegado", {
+    largo: body.callbackUrl.length,
+    vuelta: extraida?.vuelta ?? null,
+    traeCodigo: /[?#&]code=/.test(body.callbackUrl),
+    traeEstado: /[?#&]state=/.test(body.callbackUrl),
+    traeError: /[?#&]error=/.test(body.callbackUrl),
+    hayCookie: readCookie(request, OAUTH_COOKIE) !== null,
+  });
   if (!extraida) {
     return privateJson({ error: "No encuentro la dirección de vuelta en lo que has pegado. Copia entera la de la página de Microsoft (empieza por https://jwt.ms y lleva «code=»)." }, 400);
   }
@@ -130,6 +139,7 @@ export async function POST(request: Request) {
     const response = privateJsonWithCookies({ manager }, buildSessionCookies(sessionId));
     return clearOAuthCookie(response);
   } catch (error) {
+    console.warn("[auth/mobile/complete] canje fallido", { motivo: error instanceof Error ? error.message.slice(0, 120) : "desconocido" });
     return clearOAuthCookie(errorJson(error));
   }
 }
