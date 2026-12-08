@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Clock, ExternalLink, KeyRound, LockKeyhole, Mail, ShieldCheck } from "lucide-react";
+import { Clock, ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { post } from "./api";
 import type { DiagnosticoDeSesion, Manager, Proveedor } from "./types";
 import { ErrorBox } from "./ui";
@@ -20,30 +20,11 @@ export function LoginView({
   errorDeAcceso?: string | null;
   avisoDeAcceso?: string | null;
 }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [showSocialToken, setShowSocialToken] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [tokenBusy, setTokenBusy] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
-  const aVista = error ?? errorDeAcceso ?? null;
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const { manager } = await post<{ manager: Manager }>("/api/fantasy/auth/login", { email, password });
-      setPassword("");
-      onLogin(manager);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "No se pudo iniciar sesión.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const aVista = errorDeAcceso ?? null;
 
   async function submitImportedToken() {
     if (!tokenInput.trim()) {
@@ -108,30 +89,15 @@ export function LoginView({
           </p>
         )}
 
-        <form onSubmit={submit} className="space-y-3.5">
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[.08em] text-[#6f6978]">Email</span>
-            <span className="flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-3 shadow-sm">
-              <Mail size={17} className="text-[#8b8494]" />
-              <input type="email" required autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full bg-transparent py-3.5 text-[#17121f] outline-none" />
-            </span>
-          </label>
-
-          <label className="block">
-            <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-[.08em] text-[#6f6978]">Contraseña</span>
-            <span className="flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-3 shadow-sm">
-              <LockKeyhole size={17} className="text-[#8b8494]" />
-              <input type="password" required autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-full bg-transparent py-3.5 text-[#17121f] outline-none" />
-            </span>
-          </label>
-
+        {/*
+          El formulario de email y contraseña ya no está: LALIGA retiró ese acceso
+          para apps externas (responde 404) y solo confundía. La entrada es su
+          login oficial, abierto de entrada.
+        */}
+        <div className="space-y-3.5">
           {aVista && <ErrorBox message={aVista} />}
 
-          <button type="submit" disabled={busy} className="w-full rounded-2xl bg-[linear-gradient(90deg,#6d28d9,#8b5cf6)] px-4 py-4 font-black text-white shadow-[0_10px_28px_rgba(124,58,237,.28)] disabled:opacity-50">
-            {busy ? "Entrando…" : social?.identificado ? "Conectar mi cuenta de LALIGA" : "Entrar"}
-          </button>
-
-          <ConectarLaliga onLogin={onLogin} />
+          <ConectarLaliga onLogin={onLogin} abiertoAlEmpezar />
 
           <button type="button" onClick={() => { setShowSocialToken((current) => !current); setTokenError(null); }} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-[#7c3aed]/25 bg-white px-4 py-3.5 text-sm font-bold text-[#6d28d9] shadow-sm" aria-expanded={showSocialToken}>
             <KeyRound size={17} /> Pegar una respuesta de token (avanzado)
@@ -150,7 +116,7 @@ export function LoginView({
             </div>
           )}
 
-          <p className="flex gap-2 rounded-2xl bg-emerald-50 p-3 text-[11px] leading-4 text-emerald-700"><ShieldCheck size={16} className="mt-px shrink-0" /><span>LALIGA ha cerrado el acceso con email y contraseña para apps externas. Entra con «Entrar con el login oficial de LALIGA» (móvil u ordenador) o con «Continuar con Google». Tu contraseña nunca se guarda.</span></p>
+          <p className="flex gap-2 rounded-2xl bg-emerald-50 p-3 text-[11px] leading-4 text-emerald-700"><ShieldCheck size={16} className="mt-px shrink-0" /><span>LALIGA ha cerrado el acceso con email y contraseña para apps externas: se entra con su login oficial. Tu contraseña la escribes en la página de LALIGA y nunca llega a LigaLab.</span></p>
 
           {sesion?.degradado && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-4 text-amber-800">
@@ -160,7 +126,7 @@ export function LoginView({
           )}
 
           <p className="pt-1 text-center text-[10px] leading-4 text-[#8b8494]"><a href="/privacidad" className="underline underline-offset-2">Qué datos maneja LigaLab</a>{" · "}Herramienta independiente, no afiliada a LALIGA.</p>
-        </form>
+        </div>
       </div>
     </section>
   );

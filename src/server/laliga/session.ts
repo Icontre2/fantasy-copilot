@@ -32,6 +32,7 @@ import {
  */
 
 import { SESSION_TTL_MS } from './session-cookie.ts';
+import { LaligaError } from './errors.ts';
 import { diagnosticarSesion, type DiagnosticoDeSesion } from './session-mode.ts';
 
 /** Refrescos en vuelo, para no lanzar dos a la vez sobre la misma sesion. */
@@ -152,7 +153,13 @@ async function refreshSession(sessionId: string, previous: string, tokens: Token
 
       const current = await readSession(sessionId);
       return current ? decryptTokenSet(current.encrypted_tokens).accessToken : null;
-    } catch {
+    } catch (error) {
+      const codigo = error instanceof LaligaError ? `${error.kind}:${error.codigoProveedor ?? error.status}` : 'desconocido';
+      console.warn('[session/refresh] fallo', { codigo });
+      // Red, tiempo agotado o LALIGA caída: la sesión sigue valiendo y se
+      // reintenta en la siguiente petición. Borrarla aquí obligaba a volver a
+      // entrar por un simple corte.
+      if (!(error instanceof LaligaError) || error.kind !== 'unauthorized') return null;
       // El refresh token ya no vale: se borra SOLO la version que fallo, para no
       // tumbar un refresh concurrente que si haya funcionado.
       await supabaseAdmin()
