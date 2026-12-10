@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { Check, ChevronDown, Euro, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { useDificultad } from "./difficulty";
+import { simularVentas } from "./simulador";
 import { getCacheado } from "./api";
 import { consejoDeVenta, type ContextoMercado } from "./consejos";
 import { millions, signedMillions } from "./format";
@@ -18,8 +20,12 @@ import type { MarketResponse, Player, PlayerWithProbability } from "./types";
  */
 const NO_JUEGA = new Set(["injured", "suspended", "out_of_league"]);
 
-export function VentasCard({ players, enOnce, onSelect }: { players: PlayerWithProbability[]; enOnce: Set<string>; onSelect: (p: Player) => void }) {
+export function VentasCard({ players, enOnce, caja, onSelect }: { players: PlayerWithProbability[]; enOnce: Set<string>; caja: number | null; onSelect: (p: Player) => void }) {
   const mercado = useInformeMercado();
+  const dificultad = useDificultad();
+  const [vender, setVender] = useState<Set<string>>(new Set());
+  const alternar = (id: string) => setVender((v) => { const n = new Set(v); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const simulacion = useMemo(() => (vender.size ? simularVentas(players, vender, caja, dificultad?.byTeam ?? null, dificultad?.week ?? null) : null), [players, vender, caja, dificultad]);
   const [abierto, setAbierto] = useState(true);
   const [sustitutoDe, setSustitutoDe] = useState<string | null>(null);
 
@@ -64,13 +70,31 @@ export function VentasCard({ players, enOnce, onSelect }: { players: PlayerWithP
                 <span className={`block text-[12px] leading-4 ${consejo.accion === "vender" ? "text-rose-300" : "text-amber-200"}`}>{consejo.texto}</span>
               </span>
             </button>
+            <button type="button" onClick={() => alternar(player.id)} aria-pressed={vender.has(player.id)} aria-label={`Simular la venta de ${player.name}`} className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${vender.has(player.id) ? "border-rose-400 bg-rose-500/25 text-rose-200" : "border-white/15 text-transparent"}`}><Check size={15}/></button>
             <button type="button" onClick={() => setSustitutoDe((v) => (v === player.id ? null : player.id))} aria-expanded={sustitutoDe === player.id} className="flex shrink-0 items-center gap-1 rounded-xl px-2 py-2 text-xs font-bold text-white/80"><Search size={14}/>Sustituto</button>
           </div>
           {sustitutoDe === player.id && <Sustitutos player={player} mercado={mercado} onSelect={onSelect}/>}
         </li>)}
       </ul>}
+      {abierto && (simulacion ? <Simulacion s={simulacion} vendidos={vender.size} jornada={dificultad?.proxima?.week ?? dificultad?.week ?? null}/> : <p className="border-t border-white/[.06] px-4 py-2.5 text-[11px] text-neutral-500">Marca la casilla de los que venderías y te digo con cuánto te quedas y cómo queda tu once.</p>)}
     </div>}
   </section>;
+}
+
+function Simulacion({ s, vendidos, jornada }: { s: ReturnType<typeof simularVentas>; vendidos: number; jornada: number | null }) {
+  const pierde = s.antes !== null && s.despues !== null ? Math.round((s.antes - s.despues) * 10) / 10 : null;
+  const f = (n: number) => n.toFixed(1).replace(".", ",");
+  return <div className="space-y-2 border-t border-white/[.06] p-3">
+    <div className="flex items-center justify-between rounded-2xl bg-white/[.05] px-4 py-3">
+      <span className="flex items-center gap-2 text-sm text-neutral-300"><Euro size={16}/>{s.cajaFinal !== null ? "Te quedas con" : `Ingresas (${vendidos})`}</span>
+      <b className="text-lg font-black tabular-nums text-white">{millions(s.cajaFinal ?? s.ingresos)}</b>
+    </div>
+    {s.despues === null
+      ? <p className="rounded-2xl bg-rose-500/15 px-4 py-3 text-[13px] leading-5 text-rose-200">Con los que te quedan no llenas ninguna formación: ficha antes de la jornada{jornada ? ` ${jornada}` : ""} o no vendas a todos.</p>
+      : pierde !== null && pierde > 0
+        ? <p className="rounded-2xl bg-rose-500/15 px-4 py-3 text-[13px] leading-5 text-rose-200">Con estas ventas tu once pasa de {f(s.antes!)} a {f(s.despues)} puntos esperados: ficha a alguien antes de la jornada{jornada ? ` ${jornada}` : ""} o no vendas a todos.</p>
+        : <p className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-[13px] leading-5 text-emerald-200">Tu once no pierde puntos esperados ({s.antes !== null ? f(s.antes) : "—"}): son ventas sin coste para la jornada.</p>}
+  </div>;
 }
 
 function Chip({ children }: { children: React.ReactNode }) {

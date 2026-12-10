@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { Info } from "lucide-react";
 import type { DashboardResponse, Player, PlayerWithProbability } from "./types";
-import { Pitch } from "./Pitch";
+import { Pitch, type VistaCampo } from "./Pitch";
+import { useInformeMercado } from "./mercado-hooks";
 import { PrediccionResumen, usePrediccion } from "./PrediccionCard";
 import { PlayerDetails } from "./PlayerDetails";
 import { Precision } from "./Precision";
@@ -41,11 +42,14 @@ export function MySquadView({ data }: { data: DashboardResponse }) {
   const elegida = jornada !== null && jornadas.includes(jornada) ? jornada : null;
   const entran = useMemo(() => new Set(prediccion.cambios.map((c) => c.entra.player.id)), [prediccion.cambios]);
   const optimo = prediccion.optimo;
+  const [vista, setVista] = useState<VistaCampo>("PUNTOS");
+  const mercado = useInformeMercado();
+  const cambiosHoy = useMemo(() => new Map((data.me.players ?? []).flatMap((p) => { const f = mercado?.filas.get(p.id); return f ? [[p.id, f.hoy] as const] : []; })), [data.me.players, mercado]);
   const enOnce = useMemo(() => new Set((optimo?.titulares ?? []).map((j) => j.player.id)), [optimo]);
 
   return (
     <div className="space-y-4">
-      <VentasCard players={data.me.players} enOnce={enOnce} onSelect={setSelected} />
+      <VentasCard players={data.me.players} enOnce={enOnce} caja={data.me.teamMoney ?? data.me.estimatedCash ?? null} onSelect={setSelected} />
       <PrediccionResumen prediccion={prediccion} />
 
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-white/[.05] p-1" role="tablist" aria-label="Qué ver en el campo">
@@ -56,8 +60,15 @@ export function MySquadView({ data }: { data: DashboardResponse }) {
 
       {modo === "PREDICCION" ? (
         <section key="prediccion" className="ll-enter space-y-3">
+          <div className="grid grid-cols-3 gap-1 rounded-2xl bg-white/[.05] p-1" role="tablist" aria-label="Qué número ver en el campo">
+            {([["PUNTOS", "Puntos"], ["VALOR", "Valor"], ["FORMA", "Forma"]] as const).map(([id, label]) => (
+              <button key={id} type="button" role="tab" aria-selected={vista === id} onClick={() => setVista(id)} className={`min-h-9 rounded-xl text-xs font-bold ${vista === id ? "bg-white/15 text-white" : "text-white/45"}`}>{label}</button>
+            ))}
+          </div>
           {optimo ? (
             <Pitch
+              vista={vista}
+              cambiosHoy={cambiosHoy}
               starters={optimo.titulares.map((j) => j.player)}
               proyecciones={prediccion.proyecciones}
               reales={prediccion.reales}
