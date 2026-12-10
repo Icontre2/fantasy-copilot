@@ -5,6 +5,10 @@ import { PlayerImage } from "./PlayerImage";
 import { puntosEnJornada } from "./jornadas";
 import { colorDeDificultad, useDificultad, type DificultadDeEquipo } from "./difficulty";
 import type { Projection } from "./projection";
+import { millions, signedMillions } from "./format";
+
+/** Qué número lleva cada jugador en el modo predicción: puntos previstos, valor o forma. */
+export type VistaCampo = "PUNTOS" | "VALOR" | "FORMA";
 
 /**
  * El campo con el once.
@@ -26,9 +30,14 @@ export function Pitch({
   proyecciones,
   reales,
   destacados,
+  vista = "PUNTOS",
+  cambiosHoy,
   onSelect,
 }: {
   starters: PlayerWithProbability[];
+  vista?: VistaCampo;
+  /** Cambio de valor de hoy por jugador (para la vista Valor). */
+  cambiosHoy?: Map<string, number>;
   jornada?: number | null;
   proyecciones?: Map<string, Projection | null>;
   /** Jugadores cuyo número ya son puntos reales (su partido se jugó). */
@@ -58,6 +67,8 @@ export function Pitch({
                 esReal={reales?.has(player.id) ?? false}
                 destacado={destacados?.has(player.id) ?? false}
                 dificultad={delJugador(player)}
+                vista={vista}
+                hoy={cambiosHoy?.get(player.id) ?? null}
               />
             ))}
           </div>
@@ -75,8 +86,10 @@ function groupByPosition(players: PlayerWithProbability[]) {
 }
 
 function PitchPlayer({
-  player, onSelect, jornada, proyeccion, modoPrediccion, esReal, destacado, dificultad,
+  player, onSelect, jornada, proyeccion, modoPrediccion, esReal, destacado, dificultad, vista, hoy,
 }: {
+  vista: VistaCampo;
+  hoy: number | null;
   player: PlayerWithProbability;
   onSelect: (player: PlayerWithProbability) => void;
   jornada: number | null;
@@ -97,7 +110,14 @@ function PitchPlayer({
         {puntos !== null && <span className="absolute -left-2 -top-1 rounded-full bg-[#7c3aed] px-1.5 py-0.5 text-[10px] font-black text-white shadow">{puntos}</span>}
       </div>
       <p className="mt-1.5 w-full truncate rounded-lg border border-white/5 bg-black/70 px-1.5 py-1 text-[10px] font-bold text-white shadow">{player.name}</p>
-      {modoPrediccion && (
+      {modoPrediccion && vista === "VALOR" && (
+        <p className="mt-1 flex flex-col items-center rounded-xl bg-black/70 px-2 py-0.5 text-[10px] font-black leading-3 tabular-nums text-white">
+          {millions(player.marketValue)}
+          {hoy !== null && <span className={hoy > 0 ? "text-emerald-300" : hoy < 0 ? "text-rose-300" : "text-white/50"}>{signedMillions(hoy)}</span>}
+        </p>
+      )}
+      {modoPrediccion && vista === "FORMA" && <Forma player={player} />}
+      {modoPrediccion && vista === "PUNTOS" && (
         <p className={`mt-1 rounded-full px-2 py-0.5 text-[11px] font-black tabular-nums ${esReal ? "bg-[#7c3aed] text-white" : proyeccion ? "bg-[#d6ff75] text-[#101a39]" : "bg-white/10 text-white/60"}`}>
           {proyeccion ? `${esReal ? "✓ " : ""}${esReal ? proyeccion.points : proyeccion.points.toFixed(1).replace(".", ",")}` : "—"}
         </p>
@@ -105,6 +125,16 @@ function PitchPlayer({
       {dificultad && <span className={`mt-1 w-full truncate text-[9px] font-bold ${colorDeDificultad(dificultad.probabilidadGanar)}`}>{dificultad.enCasa ? "vs" : "en"} {dificultad.rivalShortName}</span>}
     </button>
   );
+}
+
+/** Puntos de sus tres últimas jornadas, la más reciente a la derecha. */
+function Forma({ player }: { player: PlayerWithProbability }) {
+  const ultimas = (player.weekPoints ?? []).slice(-3);
+  if (ultimas.length === 0) return <p className="mt-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-black text-white/60">—</p>;
+  const tono = (p: number) => (p >= 8 ? "bg-emerald-400 text-emerald-950" : p >= 4 ? "bg-[#d6ff75] text-[#101a39]" : p >= 1 ? "bg-amber-300 text-amber-950" : "bg-rose-400 text-rose-950");
+  return <p className="mt-1 flex gap-0.5" title="Puntos de sus tres últimas jornadas">
+    {ultimas.map((j) => <span key={j.jornada} className={`min-w-[18px] rounded-md px-0.5 py-0.5 text-[10px] font-black tabular-nums ${tono(j.puntos)}`}>{j.puntos}</span>)}
+  </p>;
 }
 
 /** Lo que pesa más que cualquier porcentaje: si LALIGA dice que no juega, se ve. */
