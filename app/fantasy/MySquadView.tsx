@@ -8,6 +8,7 @@ import { PrediccionResumen, usePrediccion } from "./PrediccionCard";
 import { PlayerDetails } from "./PlayerDetails";
 import { Precision } from "./Precision";
 import { VentasCard } from "./VentasCard";
+import { PlantillaLista } from "./PlantillaLista";
 import { jornadasDisponibles, puntosDelOnce } from "./jornadas";
 import { UNKNOWN } from "./format";
 
@@ -98,6 +99,8 @@ export function MySquadView({ data }: { data: DashboardResponse }) {
           </p>
         </section>
       )}
+
+      <PlantillaLista players={data.me.players} enOnce={enOnce} onSelect={setSelected} />
 
       {selected ? <PlayerDetails player={selected} onClose={() => setSelected(null)} /> : null}
     </div>
